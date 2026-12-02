@@ -25,7 +25,7 @@ MissionPlan MissionPlanner::replan(const std::vector<Coordinate>& points,const M
  if(map.size()==1){best.reason="No unvisited targets remain";return best;}
  map.push_back(0);
  if(map.size()==2&&map.front()==0){best.reason="Already at home";return best;}
- FlightModel model({1.0,telemetry.wind});
+ FlightModel model({limits.airspeedKmh,telemetry.wind});
  const std::size_t n=map.size();
  CostMatrix costs(n,std::vector<double>(n,kInfinity));
  std::vector<std::vector<FlightLeg>> legs(n,std::vector<FlightLeg>(n));
@@ -33,9 +33,6 @@ MissionPlan MissionPlanner::replan(const std::vector<Coordinate>& points,const M
   if(i==j) {costs[i][j]=0;continue;}
   if(i==n-1&&j==0){costs[i][j]=0;continue;}
   if(i==n-1)continue;
-  // FlightModel uses airspeed in its wind triangle; obtain it from the caller's energy config
-  // via a dedicated field added to MissionLimits below.
-  model=FlightModel({limits.airspeedKmh,telemetry.wind});
   legs[i][j]=model.calculateLeg(points[static_cast<std::size_t>(map[i])],points[static_cast<std::size_t>(map[j])],limits.energy);
   if(legs[i][j].feasible)costs[i][j]=legs[i][j].timeMinutes;
  }
