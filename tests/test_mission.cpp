@@ -31,6 +31,13 @@ int main() {
  limits.maxTotalRangeKm=0.01;
  const auto rejected=planner.replan(points,progress,{{0,0},95},limits,algorithms);
  if(rejected.feasible)throw std::runtime_error("Range limit was ignored");
+ limits.maxTotalRangeKm=20;limits.energy.batteryCapacityWh=0.1;
+ const auto batteryRejected=planner.replan(points,progress,{{0,0},95},limits,algorithms);
+ if(batteryRejected.feasible)throw std::runtime_error("Battery energy limit was ignored");
+ limits.energy.batteryCapacityWh=500;limits.maxTotalFlightMinutes=0.01;
+ const auto timeRejected=planner.replan(points,progress,{{0,0},95},limits,algorithms);
+ if(timeRejected.feasible)throw std::runtime_error("Flight duration limit was ignored");
+ limits.maxTotalFlightMinutes=60;
  FixedTelemetry telemetry;
  const auto sampled=planner.replanAtWaypoint(points,progress,telemetry,limits,algorithms);
  if(sampled.feasible)throw std::runtime_error("Telemetry-triggered replanning ignored range limit");
