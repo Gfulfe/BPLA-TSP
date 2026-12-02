@@ -18,6 +18,8 @@ MissionPlan MissionPlanner::replan(const std::vector<Coordinate>& points,const M
  if(!std::isfinite(telemetry.batteryPercent)||telemetry.batteryPercent<0||telemetry.batteryPercent>100)
   throw std::invalid_argument("Battery percentage must be in [0,100]");
  if(telemetry.batteryPercent<=limits.energy.reservePercent) {best.reason="Battery is at or below reserve";return best;}
+ if(!std::isfinite(p.distanceFlownKm)||p.distanceFlownKm<0||!std::isfinite(p.flightMinutes)||p.flightMinutes<0)
+  throw std::invalid_argument("Elapsed distance and flight time must be finite and non-negative");
  if(p.distanceFlownKm>limits.maxTotalRangeKm||p.flightMinutes>limits.maxTotalFlightMinutes) {
   best.reason="Mission limit already exceeded";return best;
  }
