@@ -5,7 +5,6 @@
 #include <iomanip>
 #include <iostream>
 #include <limits>
-#include <random>
 #include <sstream>
 #include <stdexcept>
 #include <string>
@@ -200,14 +199,6 @@ void printResult(
     cout << "\nExecution time: " << elapsed.count() << " microseconds\n";
 }
 
-vector<int> randomRoute(int start, int count, mt19937& generator) {
-    vector<int> route(count);
-    for (int i = 0; i < count; ++i) route[i] = i;
-    swap(route[0], route[start]);
-    shuffle(route.begin() + 1, route.end(), generator);
-    route.push_back(start);
-    return route;
-}
 
 vector<int> nearestNeighbor(int start, const Matrix& times) {
     const int count = static_cast<int>(times.size());
@@ -300,6 +291,16 @@ vector<int> insertionHeuristic(int start, const Matrix& times, bool farthest) {
             }
         }
 
+        // При полностью недостижимых связях выбираем первую оставшуюся точку,
+        // чтобы алгоритм всё равно вернул перестановку всех вершин.
+        if (selected == -1) {
+            for (int candidate = 0; candidate < count; ++candidate) {
+                if (!inRoute[candidate]) {
+                    selected = candidate;
+                    break;
+                }
+            }
+        }
         if (selected == -1) break;
 
         size_t bestPosition = 0;
@@ -436,18 +437,13 @@ int main() {
             }
         }
 
-        random_device randomDevice;
-        mt19937 generator(randomDevice());
-        uniform_int_distribution<int> startDistribution(0, count - 1);
-        const int start = startDistribution(generator);
+        // Фиксируем стартовую точку: результаты алгоритмов воспроизводимы.
+        // Сейчас старт — первая корректная точка из touch.csv.
+        const int start = 0;
         cout << "\nНачальная точка для всех алгоритмов: " << start + 1 << '\n';
 
         auto started = chrono::steady_clock::now();
-        auto route = randomRoute(start, count, generator);
-        printResult("Random route", route, times, started);
-
-        started = chrono::steady_clock::now();
-        route = nearestNeighbor(start, times);
+        auto route = nearestNeighbor(start, times);
         printResult("Nearest neighbor", route, times, started);
 
         started = chrono::steady_clock::now();
