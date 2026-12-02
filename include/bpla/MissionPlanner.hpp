@@ -5,6 +5,7 @@
 #include <vector>
 namespace bpla {
 struct MissionLimits {
+ double airspeedKmh{45.0};
  EnergyParameters energy;
  double maxTotalRangeKm{30.0};
  double maxTotalFlightMinutes{60.0};
