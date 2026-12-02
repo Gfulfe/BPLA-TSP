@@ -55,7 +55,7 @@ Build and run bpla_mission to enter aircraft and battery parameters. The console
 The energy model currently assumes constant cruise power. It is a first-order planning estimate, not a certified battery model; climb/descent power, battery voltage sag, temperature, payload changes, gusts and actuator limits require aircraft-specific calibration.
 
 ## Model limitations
-Wind direction is meteorological: input means FROM which compass direction wind blows. The model uses only longitudinal wind; crosswind drift, thrust limits, battery reserve and no-fly zones are not yet modeled. maxSpeed means airspeed. A leg with non-positive ground speed is unreachable. Height correction is a simplified approximation, not a validated aircraft performance model. Held-Karp is capped at 18 vertices to bound memory and runtime.
+Wind direction is meteorological: input means FROM which compass direction wind blows. The model now compensates steady crosswind with a crab-angle wind triangle. It does not yet model gust response, thrust/turn-rate limits, no-fly zones or a validated climb/descent power curve. Airspeed means true airspeed in the simplified horizontal wind triangle. A leg with non-positive ground speed is unreachable. Height correction is a simplified approximation, not a validated aircraft performance model. Held-Karp is capped at 18 vertices to bound memory and runtime.
 
 ## CSV
 The first line is a header. Remaining rows have three semicolon-separated fields: latitude;longitude;height (degrees, degrees, metres). Malformed rows produce a line-number error.
