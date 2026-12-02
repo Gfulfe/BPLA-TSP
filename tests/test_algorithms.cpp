@@ -1,7 +1,10 @@
 #include "bpla/Route.hpp"
 #include "bpla/algorithms/HeldKarp.hpp"
-#include "bpla/algorithms/InsertionAlgorithms.hpp"
 #include "bpla/algorithms/NearestNeighbor.hpp"
+#include "bpla/algorithms/NearestInsertion.hpp"
+#include "bpla/algorithms/FarthestInsertion.hpp"
+#include "bpla/algorithms/CheapestInsertion.hpp"
+#include "bpla/algorithms/Regret2Insertion.hpp"
 #include "bpla/algorithms/TwoOpt.hpp"
 #include <cmath>
 #include <iostream>
