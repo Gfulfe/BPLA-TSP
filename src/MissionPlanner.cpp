@@ -67,5 +67,11 @@ MissionPlan MissionPlanner::replan(const std::vector<Coordinate>& points,const M
  }
  if(!best.feasible)best.reason="No route satisfies wind, battery reserve, range and flight-time limits";
  return best;
+MissionPlan MissionPlanner::replanAtWaypoint(const std::vector<Coordinate>& points,
+ const MissionProgress& progress,ITelemetrySource& source,const MissionLimits& limits,
+ const std::vector<const IRouteAlgorithm*>& algorithms) const {
+ const TelemetrySample sample=source.sampleAtWaypoint(progress.currentPoint);
+ return replan(points,progress,sample,limits,algorithms);
+}
 }
 }
