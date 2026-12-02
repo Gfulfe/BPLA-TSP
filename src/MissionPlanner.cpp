@@ -63,8 +63,10 @@ MissionPlan MissionPlanner::replan(const std::vector<Coordinate>& points,const M
     best.remainingEnergyWh=energy;
     best.predictedBatteryPercent=telemetry.batteryPercent-energy/limits.energy.batteryCapacityWh*100.0;
     best.algorithm=algorithm->name();best.pointIndices.clear();
-    for(std::size_t k=0;k+1<result.route.size();++k)
-     best.pointIndices.push_back(map[static_cast<std::size_t>(result.route[k])]);
+    for(std::size_t k=0;k+1<result.route.size();++k) {
+     const int local=result.route[k];
+     if(local!=static_cast<int>(n-1))best.pointIndices.push_back(map[static_cast<std::size_t>(local)]);
+    }
     best.pointIndices.push_back(0);best.reason.clear();
    }
   } catch(const std::exception&) { /* Ignore algorithms that reject a sparse directed graph. */ }
