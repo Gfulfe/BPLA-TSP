@@ -13,7 +13,7 @@ int main() {
  energy.reservePercent=20;
  FlightModel crosswind({60.0,{18.0,0.0}}); // Northerly wind blows south.
  const auto leg=crosswind.calculateLeg({0,0,0},{0,0.01,0},energy); // Track east.
- if(!leg.feasible||std::abs(leg.crosswindKmh)<1.0||leg.airHeadingDegrees<=leg.trackDegrees)
+ if(!leg.feasible||std::abs(leg.crosswindKmh)<1.0||leg.airHeadingDegrees>=leg.trackDegrees)
   throw std::runtime_error("Crosswind compensation test failed");
  FlightModel impossible({10.0,{20.0,0.0}});
  if(impossible.calculateLeg({0,0,0},{0,0.01,0},energy).feasible)
