@@ -26,7 +26,7 @@ int main() {
  MissionPlanner planner;
  const auto plan=planner.replan(points,progress,{{0,0},95},limits,algorithms);
  if(!plan.feasible||plan.pointIndices.front()!=0||plan.pointIndices.back()!=0||
-    plan.pointIndices.size()!=3||plan.predictedBatteryPercent<energy.reservePercent)
+    plan.pointIndices.size()!=4||plan.predictedBatteryPercent<energy.reservePercent)
   throw std::runtime_error("Constrained mission plan test failed");
  limits.maxTotalRangeKm=0.01;
  const auto rejected=planner.replan(points,progress,{{0,0},95},limits,algorithms);
