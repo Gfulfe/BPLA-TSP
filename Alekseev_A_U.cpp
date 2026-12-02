@@ -1,538 +1,453 @@
-﻿#include <iostream>
+#include <algorithm>
+#include <chrono>
+#include <cmath>
 #include <fstream>
+#include <iomanip>
+#include <iostream>
+#include <limits>
+#include <random>
 #include <sstream>
+#include <stdexcept>
 #include <string>
 #include <vector>
-#include <iomanip>
-#include <exception>
-#include <cmath>
-#include <ctime>
-#include <chrono>
-#include <algorithm>
 
-#define toRadians(x) ((x) * M_PI / 180.0f)
-#define M_PI 3.14159265358979323846
-const double EARTH_RADIUS_KM = 6371; // Радиус Земли в км
 using namespace std;
 
+constexpr double PI = 3.14159265358979323846;
+constexpr double EARTH_RADIUS_KM = 6371.0;
+constexpr double INF = numeric_limits<double>::infinity();
+
 struct Coordinate {
-    double latitude;
-    double longitude;
-    double height;
+    double latitude{};
+    double longitude{};
+    double height{}; // metres
 };
 
-// Функция для конвертации баллов ветра в скорость (км/ч)
-double windSpeedFromBeaufort(int windScale) {
-    double speedInMps; // Скорость ветра в м/с
-    switch (windScale) {
-    case 0: speedInMps = 0.0; break; // Штиль
-    case 1: speedInMps = 1.5; break; // Тихий
-    case 2: speedInMps = 3.3; break; // Лёгкий
-    case 3: speedInMps = 5.5; break; // Слабый
-    case 4: speedInMps = 8.0; break; // Умеренный
-    case 5: speedInMps = 10.8; break; // Свежий
-    case 6: speedInMps = 13.9; break; // Сильный
-    case 7: speedInMps = 17.2; break; // Крепкий
-    case 8: speedInMps = 20.8; break; // Крепкий
-    case 9: speedInMps = 24.5; break; // Штормовой
-    case 10: speedInMps = 28.5; break; // Сильный шторм
-    case 11: speedInMps = 32.6; break; // Ураганный
-    default: speedInMps = 0.0; // Неизвестная шкала
-    }
-    return speedInMps * 3.6; // Перевод в км/ч
+using Matrix = vector<vector<double>>;
+
+double toRadians(double degrees) {
+    return degrees * PI / 180.0;
 }
-// Функция для преобразования числового ввода направления ветра в градусы
-double windDirectionFromInput(int directionInput) {
-    switch (directionInput) {
-    case 1: return 0.0;   // Север
-    case 2: return 90.0;  // Восток
-    case 3: return 180.0; // Юг
-    case 4: return 270.0; // Запад
-    case 5: return 45.0;  // Северо-восток
-    case 6: return 315.0; // Северо-запад
-    case 7: return 135.0; // Юго-восток
-    case 8: return 225.0; // Юго-запад
+
+double windSpeedFromBeaufort(int scale) {
+    static const double speedsMps[] = {
+        0.0, 1.5, 3.3, 5.5, 8.0, 10.8,
+        13.9, 17.2, 20.8, 24.5, 28.5, 32.6
+    };
+    if (scale < 0 || scale > 11) {
+        throw invalid_argument("Шкала Бофорта должна быть в диапазоне 0-11.");
+    }
+    return speedsMps[scale] * 3.6; // km/h
+}
+
+double windDirectionFromInput(int input) {
+    switch (input) {
+    case 1: return 0.0;   // север
+    case 2: return 90.0;  // восток
+    case 3: return 180.0; // юг
+    case 4: return 270.0; // запад
+    case 5: return 45.0;  // северо-восток
+    case 6: return 315.0; // северо-запад
+    case 7: return 135.0; // юго-восток
+    case 8: return 225.0; // юго-запад
     default:
-        cerr << "Error: Wrong wind direction. The default value (server) is used." << endl;
-        return 0.0; // По умолчанию север
+        throw invalid_argument("Направление ветра должно быть в диапазоне 1-8.");
     }
 }
 
-// Функция для парсинга строки в координаты
 Coordinate parseCoordinate(const string& line) {
-    istringstream iss(line);
-    string latStr, lonStr, heightStr;
+    istringstream stream(line);
+    string latitudeText, longitudeText, heightText, extra;
 
-    try {
-        getline(iss, latStr, ';');
-        getline(iss, lonStr, ';');
-        getline(iss, heightStr);
-
-        Coordinate coord;
-        coord.latitude = stod(latStr);
-        coord.longitude = stod(lonStr);
-        coord.height = stod(heightStr);
-
-        return coord;
-    }
-    catch (const exception& e) {
-        cerr << "Ошибка при парсинге строки: " << e.what() << endl;
-        throw;
-    }
-}
-//Функция для расчета расстояния между точек
-double distance(const Coordinate& p1, const Coordinate& p2) {
-    double dLat = toRadians(p2.latitude - p1.latitude);
-    double dLon = toRadians(p2.longitude - p1.longitude);
-
-    double lat1 = toRadians(p1.latitude);
-    double lat2 = toRadians(p2.latitude);
-
-    double a = pow(sin(dLat / 2), 2) +
-        cos(lat1) * cos(lat2) *
-        pow(sin(dLon / 2), 2);
-    double c = 2 * atan2(sqrt(a), sqrt(1 - a));
-
-    double distance = EARTH_RADIUS_KM * c;
-
-    // Корректируем расстояние с учетом высоты
-    double heightDiff = (p2.height - p1.height)/1000;
-    distance = sqrt(distance * distance + heightDiff * heightDiff);
-
-    return distance;
-}
-//Функция для расчета азимута
-double calculateAzimuth(double lat1, double lon1, double lat2, double lon2) {
-    // Переводим координаты в радианы
-    lat1 = toRadians(lat1);
-    lon1 = toRadians(lon1);
-    lat2 = toRadians(lat2);
-    lon2 = toRadians(lon2);
-
-    // Разница долгот
-    double deltaLon = lon2 - lon1;
-
-    // Вычисление азимута
-    double y = sin(deltaLon) * cos(lat2);
-    double x = cos(lat1) * sin(lat2) - sin(lat1) * cos(lat2) * cos(deltaLon);
-
-    // Перевод азимута в градусы (с добавлением +360 для положительного значения)
-    double azimuth = atan2(y, x) * 180.0 / M_PI;
-    return fmod(azimuth + 360.0, 360.0); // Нормализация в диапазоне [0, 360)
-}
-//Функция для расчета веремени палета
-double calculateFlightTime(const Coordinate& p1, const Coordinate& p2,double maxSpeed, int windScale, double windDirection) {
-    // Рассчитываем расстояние
-    double dist = distance(p1, p2);
-
-    // Наклон траектории
-    double heightDiff = (p2.height - p1.height) / 1000.0; // Высота в км
-    double horizontalDist = sqrt(dist * dist - heightDiff * heightDiff);
-    double inclineFactor = 1 + sin(atan2(heightDiff, horizontalDist));
-
-    // Влияние ветра
-    double droneDirection = calculateAzimuth(p1.latitude, p1.longitude, p2.latitude, p2.longitude);
-    double windSpeed = windSpeedFromBeaufort(windScale); // Скорость ветра в км/ч
-    double windEffect = windSpeed * cos(toRadians(windDirection - droneDirection));
-
-    // Итоговая скорость
-    double actualSpeed = maxSpeed + windEffect;
-    if (actualSpeed < 0) actualSpeed = 0.1; // Минимальная скорость, чтобы не делить на 0
-
-    // Время полёта в часах
-    double timeInHours = (dist / actualSpeed) * inclineFactor;
-
-    // Возвращаем время в минутах
-    return timeInHours * 60;
-}
-//Функция Случайная вставка
-void Random_starting_City(int random_city, int leng,double** calculations_time) {
-    srand(time(NULL));
-    cout << endl << "\tRandom starting City" << endl;
-    auto start = std::chrono::high_resolution_clock::now();
-    int* route = new int [leng+1];
-    route[0] = random_city;
-    bool* visited = new bool[leng];
-    for (int i = 0;i < leng;i++)
-        visited[i] = { false };
-    visited[route[0]] = true;
-   
-    for (int i = 1; i < leng; ++i) {
-        int randomIndex;
-        do {
-            randomIndex = rand() % leng;
-        } while (visited[randomIndex]);
-        route[i] = randomIndex;
-        visited[randomIndex] = true;
+    if (!getline(stream, latitudeText, ';') ||
+        !getline(stream, longitudeText, ';') ||
+        !getline(stream, heightText) ||
+        getline(stream, extra, ';')) {
+        throw invalid_argument("Ожидается три поля, разделённые точкой с запятой.");
     }
 
-    route[leng] = route[0];
+    size_t pos1 = 0, pos2 = 0, pos3 = 0;
+    Coordinate point{
+        stod(latitudeText, &pos1),
+        stod(longitudeText, &pos2),
+        stod(heightText, &pos3)
+    };
 
-    double totalDistance = 0;
-    cout << "Route Mape: \t";
-    for (int i = 0; i <= leng; ++i) {
-        cout << route[i] + 1 << " \t ";
-        if (i < leng) {
-            totalDistance += calculations_time[route[i]][route[i + 1]];
+    if (pos1 != latitudeText.size() ||
+        pos2 != longitudeText.size() ||
+        pos3 != heightText.size()) {
+        throw invalid_argument("В строке координат обнаружены лишние символы.");
+    }
+    if (!isfinite(point.latitude) || !isfinite(point.longitude) ||
+        !isfinite(point.height) ||
+        point.latitude < -90.0 || point.latitude > 90.0 ||
+        point.longitude < -180.0 || point.longitude > 180.0) {
+        throw invalid_argument("Координаты или высота находятся вне допустимого диапазона.");
+    }
+    return point;
+}
+
+double distance(const Coordinate& a, const Coordinate& b) {
+    const double lat1 = toRadians(a.latitude);
+    const double lat2 = toRadians(b.latitude);
+    const double dLat = lat2 - lat1;
+    const double dLon = toRadians(b.longitude - a.longitude);
+
+    const double sinLat = sin(dLat / 2.0);
+    const double sinLon = sin(dLon / 2.0);
+    double haversine = sinLat * sinLat +
+        cos(lat1) * cos(lat2) * sinLon * sinLon;
+    haversine = clamp(haversine, 0.0, 1.0);
+
+    const double surfaceDistance =
+        2.0 * EARTH_RADIUS_KM * atan2(sqrt(haversine), sqrt(1.0 - haversine));
+    const double heightDifference = (b.height - a.height) / 1000.0;
+    return hypot(surfaceDistance, heightDifference);
+}
+
+double calculateAzimuth(const Coordinate& a, const Coordinate& b) {
+    const double lat1 = toRadians(a.latitude);
+    const double lat2 = toRadians(b.latitude);
+    const double deltaLon = toRadians(b.longitude - a.longitude);
+
+    const double y = sin(deltaLon) * cos(lat2);
+    const double x = cos(lat1) * sin(lat2) -
+        sin(lat1) * cos(lat2) * cos(deltaLon);
+    double azimuth = atan2(y, x) * 180.0 / PI;
+    return fmod(azimuth + 360.0, 360.0);
+}
+
+// В этой модели направление ветра означает направление, КУДА он дует.
+// maxSpeed — воздушная скорость БПЛА; учитывается только продольная
+// составляющая ветра. Боковой ветер и ограничения по тяге не моделируются.
+double calculateFlightTime(
+    const Coordinate& from,
+    const Coordinate& to,
+    double maxSpeed,
+    double windSpeed,
+    double windDirection
+) {
+    const double routeDistance = distance(from, to);
+    if (routeDistance <= 1e-12) {
+        return 0.0;
+    }
+
+    const double heightDifference = (to.height - from.height) / 1000.0;
+    const double horizontalDistance = sqrt(max(
+        0.0, routeDistance * routeDistance - heightDifference * heightDifference
+    ));
+    const double inclineFactor =
+        1.0 + sin(atan2(heightDifference, horizontalDistance));
+
+    const double droneDirection = calculateAzimuth(from, to);
+    const double windEffect = windSpeed *
+        cos(toRadians(windDirection - droneDirection));
+    const double groundSpeed = maxSpeed + windEffect;
+
+    // Нулевую/отрицательную путевую скорость нельзя подменять фиктивной.
+    if (groundSpeed <= 1e-9) {
+        return INF;
+    }
+    return (routeDistance / groundSpeed) * inclineFactor * 60.0;
+}
+
+double routeTime(const vector<int>& route, const Matrix& times) {
+    double total = 0.0;
+    for (size_t i = 0; i + 1 < route.size(); ++i) {
+        const double leg = times[route[i]][route[i + 1]];
+        if (!isfinite(leg)) {
+            return INF;
         }
+        total += leg;
     }
-    cout << endl << "Total time: " << totalDistance << endl;
-
-    delete[] route;
-    delete[] visited;
-    auto stop = std::chrono::high_resolution_clock::now();
-    auto duration = std::chrono::duration_cast<std::chrono::microseconds>(stop - start);
-    cout << "Execution time: " << duration.count() << " microseconds" << endl;
-
+    return total;
 }
-// Функция Ближайший сосед
-void Nearest_neighbor(int random_city, int leng, double** calculations_time) {
-    cout << endl << "\tNearest neighbor" << endl;
-    srand(time(NULL));
-    auto start = chrono::high_resolution_clock::now();
-    int* march= new int[leng+1];
-    int  Ci = 0, numci = 0, City = 0;
-    double summa = 0, min = 1000000000;
-    double* cop= new double[leng];
-    double** copa= new double* [leng];
-    for (int i = 0; i < leng; i++) {
-        copa[i] = new double[leng];
-    }
-    for (int i = 0; i < leng; i++) {
-        for (int j = 0; j < leng; j++) {
-            copa[i][j] = calculations_time[i][j];
-        }
-    }
-    for (int c = 0; c < leng + 1; c++)
-        march[c] = 0;
-    Ci = random_city + 1;
-    City = Ci;
 
-    
-    for (int i = 0; i < leng; i++)
-        copa[i][Ci - 1] = 0;
-    for (int c = 0; c < leng; c++)
-        cop[c] = copa[City - 1][c];
-    for (int c = 0; c < leng - 1; c++) {
-        march[c] = Ci;
-        for (int i = 0; i < leng; i++) {
-            if (copa[march[c] - 1][i] != 0.000000) {
-                if (copa[march[c] - 1][i] < min) {
-                    min = copa[march[c] - 1][i];
-                    numci = i + 1;
+void printResult(
+    const string& title,
+    const vector<int>& route,
+    const Matrix& times,
+    chrono::steady_clock::time_point started
+) {
+    cout << "\n\t" << title << "\nRoute: ";
+    for (size_t i = 0; i < route.size(); ++i) {
+        cout << route[i] + 1;
+        if (i + 1 < route.size()) cout << " -> ";
+    }
+
+    const double total = routeTime(route, times);
+    cout << "\nTotal time: ";
+    if (isfinite(total)) cout << total << " min";
+    else cout << "маршрут содержит недостижимый участок";
+
+    const auto elapsed = chrono::duration_cast<chrono::microseconds>(
+        chrono::steady_clock::now() - started
+    );
+    cout << "\nExecution time: " << elapsed.count() << " microseconds\n";
+}
+
+vector<int> randomRoute(int start, int count, mt19937& generator) {
+    vector<int> route(count);
+    for (int i = 0; i < count; ++i) route[i] = i;
+    swap(route[0], route[start]);
+    shuffle(route.begin() + 1, route.end(), generator);
+    route.push_back(start);
+    return route;
+}
+
+vector<int> nearestNeighbor(int start, const Matrix& times) {
+    const int count = static_cast<int>(times.size());
+    vector<bool> visited(count, false);
+    vector<int> route;
+    route.reserve(count + 1);
+    route.push_back(start);
+    visited[start] = true;
+
+    while (static_cast<int>(route.size()) < count) {
+        const int current = route.back();
+        int next = -1;
+        double best = INF;
+
+        for (int candidate = 0; candidate < count; ++candidate) {
+            if (!visited[candidate] && times[current][candidate] < best) {
+                best = times[current][candidate];
+                next = candidate;
+            }
+        }
+
+        // Если из текущей вершины нет достижимых рёбер, всё равно
+        // добавляем оставшуюся вершину; итог будет помечен как недостижимый.
+        if (next == -1) {
+            for (int candidate = 0; candidate < count; ++candidate) {
+                if (!visited[candidate]) {
+                    next = candidate;
+                    break;
                 }
             }
-
         }
-        for (int i = 0;i < leng;i++)
-            copa[i][numci - 1] = 0;
-        summa += min;
-        Ci = numci;
-        march[c + 1] = Ci;
-        min = 1000000;  
+        route.push_back(next);
+        visited[next] = true;
     }
-   
-    march[leng] = City;
-    summa += calculations_time[march[leng-1]-1][City-1];
-    cout << "Route Map: \t";
-    for (int i = 0; i < leng + 1; i++)
-        cout << march[i] << "\t";
-    cout <<endl<< "Total time:" << summa << endl;
-    for (int i = 0; i < leng; i++) {
-        delete[] copa[i];
-    }
-    delete[] copa;
-    delete[] march;
-    delete[] cop;
-    auto stop = std::chrono::high_resolution_clock::now();
-    auto duration = std::chrono::duration_cast<std::chrono::microseconds>(stop - start);
-    cout << "Execution time: " << duration.count() << " microseconds" << endl;
 
+    route.push_back(start);
+    return route;
 }
-//Функция Ближайшая вставка
-void The_nearest_insert(int random_city, int leng, double** calculations_time) {
-    cout << endl << "\tThe nearest insert" << endl;
-    srand(time(NULL));
-    auto start = chrono::high_resolution_clock::now();
-    bool x = false;
-    int  city = 0, city2 = 0, city3 = 0, city4 = 0, citycop = 0, Q = 1;
-    double min = 10000, min1 = 10000, min2 = 10000, SUMMA = 0;
-    double* cop = new double[leng];
-    double** CITI = new double* [leng];
-    for (int i = 0; i < leng; i++) {
-        CITI[i] = new double[leng];
-    }
-    for (int i = 0; i < leng; i++) {
-        for (int j = 0; j < leng; j++) {
-            CITI[i][j] = calculations_time[i][j];
+
+// Directed insertion heuristic. For choosing the next vertex, distance
+// to the current cycle is symmetrized as min(T[i][k], T[k][i]).
+// The actual insertion cost always uses directed edges:
+// delta = T[i][k] + T[k][j] - T[i][j].
+vector<int> insertionHeuristic(int start, const Matrix& times, bool farthest) {
+    const int count = static_cast<int>(times.size());
+    if (count == 1) return { start, start };
+
+    vector<bool> inRoute(count, false);
+    vector<int> cycle{ start };
+    inRoute[start] = true;
+
+    int second = -1;
+    double initialBest = farthest ? -1.0 : INF;
+    for (int candidate = 0; candidate < count; ++candidate) {
+        if (inRoute[candidate]) continue;
+        const double candidateDistance = min(
+            times[start][candidate], times[candidate][start]
+        );
+        if ((farthest && candidateDistance > initialBest) ||
+            (!farthest && candidateDistance < initialBest)) {
+            initialBest = candidateDistance;
+            second = candidate;
         }
     }
-    city = random_city;
-    citycop = city;
-    for (int c = 0; c < leng; c++)
-        cop[c] = CITI[city][c];
-
-    // Создание динамического вектора
-    vector<int> march({ city + 1 });
-
-    // Добавление элемента в вектор
-    for (int c = 0; c < leng; c++)
-        CITI[c][city] = 0;
-    for (int i = 0; i < leng - 1; i++) {
-        if (i == 0) {
-            for (int c = 0; c < leng; c++) {
-                if (CITI[city][c] != 0) {
-                    if (CITI[city][c] < min) {
-                        min = CITI[city][c];
-                        city2 = c;
-                    }
-                }
-            }
-            for (int c = 0; c < leng; c++)
-                CITI[c][city2] = 0;
-            auto it = min_element(march.begin(), march.end(), [&](int a, int b) {
-                return CITI[a - 1][city2 - 1] < CITI[b - 1][city2 - 1];
-                });
-            march.insert(it + 1, city2 + 1);
-            for (int i = 0; i < march.size() - 1; i++) {
-                SUMMA += calculations_time[int(march[i] - 1)][int(march[i + 1] - 1)];
-
-            }
-            min = 1000000;
-        }
-        else {
-            for (int c = 0; c < leng; c++) {
-                if (CITI[city][c] != 0) {
-                    if (CITI[city][c] < min) {
-                        min = CITI[city][c];
-                        city3 = c;
-                    }
-                }
-                if (CITI[city2][c] != 0) {
-                    if (CITI[city2][c] < min2) {
-                        min2 = CITI[city2][c];
-                        city4 = c;
-                    }
-                }
-            }
-            if (min < min2) {
-                city2 = city3;
-            }
-            else {
-                city = city2;
-                city2 = city4;
-                Q++;
-            }
-            min = 1000000000;
-            min2 = 10000000;
-            for (int c = 0; c < leng; c++)
-                CITI[c][city2] = 0;
-            auto it = min_element(march.begin(), march.end(), [&](int a, int b) {
-                return CITI[a - 1][city2] < CITI[b - 1][city2];
-                });
-            march.insert(it + Q, city2 + 1);
-            SUMMA = 0;
-            for (int i = 0; i < march.size() - 1; i++) {
-                SUMMA += calculations_time[int(march[i] - 1)][int(march[i + 1] - 1)];
-            }
+    if (second == -1) {
+        for (int candidate = 0; candidate < count; ++candidate) {
+            if (!inRoute[candidate]) { second = candidate; break; }
         }
     }
-    march.push_back(citycop + 1);
-    SUMMA += calculations_time[city2][citycop];
-    cout << "Route Map: \t";
-    for (int i = 0; i < leng + 1; i++)
-        cout << march[i] << "\t";
-    cout << endl << "Total time:" << SUMMA;
-    auto stop = chrono::high_resolution_clock::now();
-    auto duration = chrono::duration_cast<chrono::microseconds>(stop - start);
-    cout <<endl<< "Execution time: " << duration.count() << " microseconds" << endl;
-}
-//Функция Дальня вставка
-void The_farthest_insert(int random_city, int leng, double** calculations_time) {
-    cout << endl << "\tThe farthest insert" << endl;
-    srand(time(NULL));
-    auto start = chrono::high_resolution_clock::now();
-    int* march = new int[leng + 1];
-    int  Ci = 0, numci = 0, City = 0;
-    double summa = 0, max = 0;
-    double* cop = new double[leng];
-    double** copa = new double* [leng];
-    for (int i = 0; i < leng; i++) {
-        copa[i] = new double[leng];
-    }
-    for (int i = 0; i < leng; i++) {
-        for (int j = 0; j < leng; j++) {
-            copa[i][j] = calculations_time[i][j];
-        }
-    }
-    for (int c = 0; c < leng + 1; c++)
-        march[c] = 0;
-    Ci = random_city + 1;
-    City = Ci;
+    cycle.push_back(second);
+    inRoute[second] = true;
 
+    while (static_cast<int>(cycle.size()) < count) {
+        int selected = -1;
+        double selectedDistance = farthest ? -1.0 : INF;
 
-    for (int i = 0; i < leng; i++)
-        copa[i][Ci - 1] = 0;
-    for (int c = 0; c < leng; c++)
-        cop[c] = copa[City - 1][c];
-    for (int c = 0; c < leng - 1; c++) {
-        march[c] = Ci;
-        for (int i = 0; i < leng; i++) {
-            if (copa[march[c] - 1][i] != 0.000000) {
-                if (copa[march[c] - 1][i] > max) {
-                    max = copa[march[c] - 1][i];
-                    numci = i + 1;
-                }
+        for (int candidate = 0; candidate < count; ++candidate) {
+            if (inRoute[candidate]) continue;
+            double distanceToCycle = INF;
+            for (int vertex : cycle) {
+                distanceToCycle = min(distanceToCycle, min(
+                    times[vertex][candidate], times[candidate][vertex]
+                ));
             }
 
+            if ((farthest && distanceToCycle > selectedDistance) ||
+                (!farthest && distanceToCycle < selectedDistance)) {
+                selectedDistance = distanceToCycle;
+                selected = candidate;
+            }
         }
-        for (int i = 0;i < leng;i++)
-            copa[i][numci - 1] = 0;
-        summa += max;
-        Ci = numci;
-        march[c + 1] = Ci;
-        max = 0;
+
+        if (selected == -1) break;
+
+        size_t bestPosition = 0;
+        double bestDelta = INF;
+        for (size_t i = 0; i < cycle.size(); ++i) {
+            const int from = cycle[i];
+            const int to = cycle[(i + 1) % cycle.size()];
+            const double oldEdge = times[from][to];
+            const double newOut = times[from][selected];
+            const double newIn = times[selected][to];
+
+            double delta = INF;
+            if (isfinite(oldEdge) && isfinite(newOut) && isfinite(newIn)) {
+                delta = newOut + newIn - oldEdge;
+            }
+            if (delta < bestDelta) {
+                bestDelta = delta;
+                bestPosition = i + 1;
+            }
+        }
+
+        cycle.insert(cycle.begin() + static_cast<ptrdiff_t>(bestPosition), selected);
+        inRoute[selected] = true;
     }
 
-    march[leng] = City;
-    summa += calculations_time[march[leng - 1] - 1][City - 1];
-    cout << "Route Map: \t";
-    for (int i = 0; i < leng + 1; i++)
-        cout << march[i] << "\t";
-    cout << endl << "Total time:" << summa << endl;
-    for (int i = 0; i < leng; i++) {
-        delete[] copa[i];
-    }
-    delete[] copa;
-    delete[] march;
-    delete[] cop;
-    auto stop = std::chrono::high_resolution_clock::now();
-    auto duration = std::chrono::duration_cast<std::chrono::microseconds>(stop - start);
-    cout << "Execution time: " << duration.count() << " microseconds" << endl;
-
+    cycle.push_back(start);
+    return cycle;
 }
 
 int main() {
-    ifstream file("touch.csv");
-    if (!file.is_open()) {
-        cout << "The file was not found";
-        return 0;
-    }
-    int windScale;
-    int windDirectionInput;
-    srand(time(NULL));
-    cout << "Enter the wind scores (0-11): ";
-    cin >> windScale;
-    if (windScale < 0 || windScale > 11) {
-        cerr << "Error: Incorrect wind scores. The default value (0) is used." << endl;
-        windScale = 0;
-    }
-
-    cout << "Enter the wind direction (1-North, 2-East, 3-South, 4-West,"
-        << "5-Northeast, 6-Northwest, 7-Southeast, 8-Southwest): ";
-    cin >> windDirectionInput;
-    double windDirection = windDirectionFromInput(windDirectionInput);
-
-    double maxSpeed = 0; // Максимальная скорость дрона в км/ч
-    cout << "Enter the wind max Speed DRONE: ";
-    cin >> maxSpeed;
-    bool loge = false;
-    cout << "Output logs (1-yes, 0-no):";
-    cin >> loge;
-    vector<Coordinate> coordinates;
-
-    string line;
-    bool skipHeader = true;
-
-    while (getline(file, line)) {
-        if (skipHeader) {
-            skipHeader = false;
-            continue;
+    try {
+        ifstream file("touch.csv");
+        if (!file.is_open()) {
+            cerr << "Не удалось открыть touch.csv. Поместите файл рядом с программой.\n";
+            return 1;
         }
 
-        try {
-            Coordinate coord = parseCoordinate(line);
-            coordinates.push_back(coord);
-        }
-        catch (...) {
-            cerr << "A line was skipped: " << line << endl;
-        }
-    }
-    int length = coordinates.size();
-    int random_city = rand() % length;
-    cout << "Random starting City: " << random_city+1 << endl;
-    double** calculations_distance = new double* [length];
-    double** calculations_time = new double* [length];
-    
-    for (int i = 0; i < length; i++) {
-        calculations_distance[i] = new double[length];
-        calculations_time[i] = new double[length];
-    }
-    
-    cout << fixed << setprecision(6); 
+        vector<Coordinate> coordinates;
+        string line;
+        bool skipHeader = true;
+        int lineNumber = 0;
 
-    for (size_t i = 0; i < length; ++i) {
-        const auto& coord = coordinates[i];
-        if (loge) {
-            cout << "coordinate #" << i + 1 << ": latitude: " << coord.latitude
-            << ", longitude: " << coord.longitude
-            << ", height: " << coord.height << endl;
-        }
-    }
-    file.close();
-    for (int i = 0; i < length; ++i) {
-        for (int j = 0; j < length; ++j) {
-            double dist = distance(coordinates[i], coordinates[j]);
-            calculations_distance[i][j] = dist;
-            if (loge) {
-                cout << "The distance between the point " << i + 1 << " and point " << j + 1 << ": "
-                    << dist << " km" << endl;
+        while (getline(file, line)) {
+            ++lineNumber;
+            if (skipHeader) {
+                skipHeader = false;
+                continue;
+            }
+            if (line.empty() || line == "\r") continue;
+
+            try {
+                coordinates.push_back(parseCoordinate(line));
+            }
+            catch (const exception& error) {
+                cerr << "Строка " << lineNumber << " пропущена: "
+                     << error.what() << '\n';
             }
         }
-    }
 
+        const int count = static_cast<int>(coordinates.size());
+        if (count < 2) {
+            cerr << "Для построения маршрута необходимо минимум две корректные точки.\n";
+            return 1;
+        }
 
-    for (int i = 0; i < length; ++i) {
-        for (int j = 0; j < length; ++j) {
-            double flightTimeMinutes = calculateFlightTime(coordinates[i], coordinates[j],
-                maxSpeed, windScale, windDirection);
-            calculations_time[i][j] = flightTimeMinutes;
-            if (loge) {
-                cout << "Flight time between points " << i + 1 << " и " << j + 1 << ": "
-                    << flightTimeMinutes << " minutes" << endl;
+        int windScale, windDirectionInput;
+        double maxSpeed;
+        int showLogs;
+
+        cout << "Введите силу ветра по Бофорту (0-11): ";
+        if (!(cin >> windScale) || windScale < 0 || windScale > 11) {
+            cerr << "Некорректная шкала ветра.\n";
+            return 1;
+        }
+
+        cout << "Куда дует ветер? (1-север, 2-восток, 3-юг, 4-запад, "
+             << "5-СВ, 6-СЗ, 7-ЮВ, 8-ЮЗ): ";
+        if (!(cin >> windDirectionInput) ||
+            windDirectionInput < 1 || windDirectionInput > 8) {
+            cerr << "Некорректное направление ветра.\n";
+            return 1;
+        }
+
+        cout << "Введите воздушную скорость БПЛА (км/ч): ";
+        if (!(cin >> maxSpeed) || !isfinite(maxSpeed) || maxSpeed <= 0.0) {
+            cerr << "Скорость БПЛА должна быть положительным числом.\n";
+            return 1;
+        }
+
+        cout << "Выводить подробные логи? (1-да, 0-нет): ";
+        if (!(cin >> showLogs) || (showLogs != 0 && showLogs != 1)) {
+            cerr << "Введите 1 или 0.\n";
+            return 1;
+        }
+
+        const double windSpeed = windSpeedFromBeaufort(windScale);
+        const double windDirection = windDirectionFromInput(windDirectionInput);
+
+        Matrix distances(count, vector<double>(count, 0.0));
+        Matrix times(count, vector<double>(count, 0.0));
+
+        cout << fixed << setprecision(6);
+        for (int i = 0; i < count; ++i) {
+            if (showLogs) {
+                cout << "Точка #" << i + 1 << ": широта=" << coordinates[i].latitude
+                     << ", долгота=" << coordinates[i].longitude
+                     << ", высота=" << coordinates[i].height << " м\n";
+            }
+
+            for (int j = 0; j < count; ++j) {
+                distances[i][j] = distance(coordinates[i], coordinates[j]);
+                times[i][j] = calculateFlightTime(
+                    coordinates[i], coordinates[j], maxSpeed,
+                    windSpeed, windDirection
+                );
+
+                if (showLogs) {
+                    cout << "Участок " << i + 1 << " -> " << j + 1
+                         << ": " << distances[i][j] << " km, ";
+                    if (isfinite(times[i][j])) cout << times[i][j] << " min\n";
+                    else cout << "недостижим при заданном ветре\n";
+                }
             }
         }
-    }
-    if (loge) {
-        cout << "distance matrix" << endl;
-        for (int i = 0; i < length; ++i) {
-            for (int j = 0; j < length; ++j) {
-                cout << calculations_distance[i][j] << "\t";
+
+        if (showLogs) {
+            cout << "\nМатрица времени (минуты):\n";
+            for (const auto& row : times) {
+                for (double value : row) {
+                    if (isfinite(value)) cout << value << '\t';
+                    else cout << "INF\t";
+                }
+                cout << '\n';
             }
-            cout << endl;
         }
+
+        random_device randomDevice;
+        mt19937 generator(randomDevice());
+        uniform_int_distribution<int> startDistribution(0, count - 1);
+        const int start = startDistribution(generator);
+        cout << "\nНачальная точка для всех алгоритмов: " << start + 1 << '\n';
+
+        auto started = chrono::steady_clock::now();
+        auto route = randomRoute(start, count, generator);
+        printResult("Random route", route, times, started);
+
+        started = chrono::steady_clock::now();
+        route = nearestNeighbor(start, times);
+        printResult("Nearest neighbor", route, times, started);
+
+        started = chrono::steady_clock::now();
+        route = insertionHeuristic(start, times, false);
+        printResult("Nearest insertion", route, times, started);
+
+        started = chrono::steady_clock::now();
+        route = insertionHeuristic(start, times, true);
+        printResult("Farthest insertion", route, times, started);
     }
-    cout << "======================================================================================"<<endl;
-    cout << "time matrix" << endl;
-    for (int i = 0; i < length; ++i) {
-        for (int j = 0; j < length; ++j) {
-            cout << calculations_time[i][j] << "\t";
-        }
-        cout << endl;
+    catch (const exception& error) {
+        cerr << "Критическая ошибка: " << error.what() << '\n';
+        return 1;
     }
-    cout << "======================================================================================" << endl;
-    Random_starting_City(random_city,length, calculations_time);
-    cout << "======================================================================================" << endl;
-    Nearest_neighbor(random_city,length, calculations_time);
-    cout << "======================================================================================" << endl;
-    The_nearest_insert(random_city, length, calculations_time);
-    cout << "======================================================================================" << endl;
-    The_farthest_insert(random_city, length, calculations_time);
-    for (int i = 0; i < length; i++) {
-        delete[] calculations_distance[i];
-        delete[] calculations_time[i];
-    }
-    delete[] calculations_distance;
-    delete[] calculations_time;
+
     return 0;
 }
