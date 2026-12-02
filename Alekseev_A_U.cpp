@@ -128,7 +128,9 @@ double calculateAzimuth(const Coordinate& a, const Coordinate& b) {
     return fmod(azimuth + 360.0, 360.0);
 }
 
-// В этой модели направление ветра означает направление, КУДА он дует.
+// windDirectionFrom — метеорологическое направление: ОТКУДА дует ветер
+// (например, северный ветер приходит с азимута 0 градусов).
+// Для проекции на маршрут переводим его в направление, КУДА дует ветер.
 // maxSpeed — воздушная скорость БПЛА; учитывается только продольная
 // составляющая ветра. Боковой ветер и ограничения по тяге не моделируются.
 double calculateFlightTime(
@@ -136,7 +138,7 @@ double calculateFlightTime(
     const Coordinate& to,
     double maxSpeed,
     double windSpeed,
-    double windDirection
+    double windDirectionFrom
 ) {
     const double routeDistance = distance(from, to);
     if (routeDistance <= 1e-12) {
@@ -151,8 +153,9 @@ double calculateFlightTime(
         1.0 + sin(atan2(heightDifference, horizontalDistance));
 
     const double droneDirection = calculateAzimuth(from, to);
+    const double windDirectionTo = fmod(windDirectionFrom + 180.0, 360.0);
     const double windEffect = windSpeed *
-        cos(toRadians(windDirection - droneDirection));
+        cos(toRadians(windDirectionTo - droneDirection));
     const double groundSpeed = maxSpeed + windEffect;
 
     // Нулевую/отрицательную путевую скорость нельзя подменять фиктивной.
@@ -372,8 +375,8 @@ int main() {
             return 1;
         }
 
-        cout << "Куда дует ветер? (1-север, 2-восток, 3-юг, 4-запад, "
-             << "5-СВ, 6-СЗ, 7-ЮВ, 8-ЮЗ): ";
+        cout << "Откуда дует ветер? (1-с севера, 2-с востока, 3-с юга, 4-с запада, "
+             << "5-с СВ, 6-с СЗ, 7-с ЮВ, 8-с ЮЗ): ";
         if (!(cin >> windDirectionInput) ||
             windDirectionInput < 1 || windDirectionInput > 8) {
             cerr << "Некорректное направление ветра.\n";
@@ -393,7 +396,7 @@ int main() {
         }
 
         const double windSpeed = windSpeedFromBeaufort(windScale);
-        const double windDirection = windDirectionFromInput(windDirectionInput);
+        const double windDirectionFrom = windDirectionFromInput(windDirectionInput);
 
         Matrix distances(count, vector<double>(count, 0.0));
         Matrix times(count, vector<double>(count, 0.0));
@@ -410,7 +413,7 @@ int main() {
                 distances[i][j] = distance(coordinates[i], coordinates[j]);
                 times[i][j] = calculateFlightTime(
                     coordinates[i], coordinates[j], maxSpeed,
-                    windSpeed, windDirection
+                    windSpeed, windDirectionFrom
                 );
 
                 if (showLogs) {
