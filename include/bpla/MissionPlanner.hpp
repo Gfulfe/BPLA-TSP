@@ -41,5 +41,9 @@ public:
                     const TelemetrySample& telemetry,
                     const MissionLimits& limits,
                     const std::vector<const IRouteAlgorithm*>& algorithms) const;
+ MissionPlan replanAtWaypoint(const std::vector<Coordinate>& points,
+                    const MissionProgress& progress, ITelemetrySource& telemetrySource,
+                    const MissionLimits& limits,
+                    const std::vector<const IRouteAlgorithm*>& algorithms) const;
 };
 }
