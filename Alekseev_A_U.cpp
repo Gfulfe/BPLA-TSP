@@ -55,6 +55,13 @@ double windDirectionFromInput(int input) {
     }
 }
 
+string trim(const string& value) {
+    const size_t first = value.find_first_not_of(" \\t\\r\\n");
+    if (first == string::npos) return "";
+    const size_t last = value.find_last_not_of(" \\t\\r\\n");
+    return value.substr(first, last - first + 1);
+}
+
 Coordinate parseCoordinate(const string& line) {
     istringstream stream(line);
     string latitudeText, longitudeText, heightText, extra;
@@ -65,6 +72,10 @@ Coordinate parseCoordinate(const string& line) {
         getline(stream, extra, ';')) {
         throw invalid_argument("Ожидается три поля, разделённые точкой с запятой.");
     }
+
+    latitudeText = trim(latitudeText);
+    longitudeText = trim(longitudeText);
+    heightText = trim(heightText);
 
     size_t pos1 = 0, pos2 = 0, pos3 = 0;
     Coordinate point{
