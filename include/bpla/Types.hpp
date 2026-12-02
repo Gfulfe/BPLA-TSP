@@ -15,7 +15,6 @@ struct EnergyParameters {
  double cruisePowerWatts{150.0};
  double batteryCapacityWh{100.0};
  double reservePercent{20.0};
- double maxRangeKm{30.0};
  double maxFlightMinutes{60.0};
 };
 struct FlightLeg {
