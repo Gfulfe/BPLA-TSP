@@ -2,6 +2,7 @@
 #include "bpla/Route.hpp"
 #include <algorithm>
 #include <cmath>
+#include <cstddef>
 #include <stdexcept>
 #include <vector>
 namespace bpla::detail {

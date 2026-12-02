@@ -24,8 +24,10 @@ AlgorithmResult DirectedTwoOpt::solve(const CostMatrix& c,int start)const {
    double value=routeCost(candidate,c);
    if(value+1e-10<best){best=value;bestRoute=std::move(candidate);improved=true;}
   }
-  if(!improved)break;route=std::move(bestRoute);
+  if(!improved) break;
+  route=std::move(bestRoute);
  }
- double total=routeCost(route,c);return {route,total,std::isfinite(total)};
+ double total=routeCost(route,c);
+ return {route,total,std::isfinite(total)};
 }
 }
