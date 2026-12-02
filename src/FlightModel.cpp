@@ -3,7 +3,7 @@
 #include <cmath>
 #include <stdexcept>
 namespace bpla {
-namespace { double rad(double d){return d*kPi/180.0;} double norm360(double d){return std::fmod(d+3600.0,360.0);} }
+namespace { double rad(double d){return d*kPi/180.0;} double norm360(double d){double value=std::fmod(d,360.0);return value<0.0?value+360.0:value;} }
 FlightModel::FlightModel(FlightParameters p):parameters_(p) {
  if(!std::isfinite(p.airspeedKmh)||p.airspeedKmh<=0) throw std::invalid_argument("Airspeed must be positive");
  if(!std::isfinite(p.wind.speedKmh)||p.wind.speedKmh<0) throw std::invalid_argument("Wind speed cannot be negative");
