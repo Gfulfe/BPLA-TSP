@@ -3,7 +3,7 @@ project(BPLA_TSP VERSION 2.0.0 LANGUAGES CXX)
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
-add_library(bpla_core src/CsvReader.cpp src/FlightModel.cpp src/Route.cpp
+add_library(bpla_core src/CsvReader.cpp src/FlightModel.cpp src/Route.cpp src/MissionPlanner.cpp
     src/algorithms/NearestNeighbor.cpp
     src/algorithms/NearestInsertion.cpp src/algorithms/FarthestInsertion.cpp
     src/algorithms/CheapestInsertion.cpp src/algorithms/Regret2Insertion.cpp
